@@ -15,12 +15,14 @@ class STSTask
     
     private AudioFile $audioFile;
     private int $outputFormat;
+    private App $app; // 保存App实例引用
     
-    public function __construct(int $number, int $outputFormat, AudioFile $audioFile)
+    public function __construct(int $number, int $outputFormat, AudioFile $audioFile, App $app)
     {
         $this->taskNumber = $number;
         $this->outputFormat = $outputFormat;
         $this->audioFile = $audioFile;
+        $this->app = $app;
     }
     
     public function run(): bool
@@ -56,8 +58,17 @@ class STSTask
     public function onTaskUpdate(string $message): void
     {
         $this->tip = $message;
-        // 在GUI中更新显示
-        echo "任务 #{$this->taskNumber}: $message\n";
+        // 更新AudioFile对象的进度信息
+        $this->audioFile->progress = $message;
+        
+        // 使用queueMain在主线程中更新UI
+        \Kingbes\Libui\App::queueMain(function() use ($message) {
+            // 在GUI中更新显示
+            $msg = "任务 #{$this->taskNumber}: $message";
+            echo $msg. "\n";
+            // 更新App的progressLabel
+            $this->app->updateProgressLabel($msg);
+        });
     }
     
     private function getOutputPath(): string
