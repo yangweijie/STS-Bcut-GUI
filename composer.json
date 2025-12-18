@@ -17,6 +17,6 @@
     "require": {
         "ext-curl": "*",
         "ext-json": "*",
-        "kingbes/libui": "dev-main"
+        "kingbes/libui": "*"
     }
 }

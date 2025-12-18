@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "66074ba4e034f9b2d955c8e146711a95",
+    "content-hash": "bdfd0cc6b0a8a287d39cc6aa40b241d0",
     "packages": [
         {
             "name": "kingbes/libui",
@@ -12,19 +12,13 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/KingBes/php-libui.git",
-                "reference": "5070477ef3c7758a505ef41a8ceee55f7d18b2b6"
+                "reference": "ec7751186f579903579c28023b8a0fda40221866"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/KingBes/php-libui/zipball/5070477ef3c7758a505ef41a8ceee55f7d18b2b6",
-                "reference": "5070477ef3c7758a505ef41a8ceee55f7d18b2b6",
-                "shasum": "",
-                "mirrors": [
-                    {
-                        "url": "https://mirrors.aliyun.com/composer/dists/%package%/%reference%.%type%",
-                        "preferred": true
-                    }
-                ]
+                "url": "https://api.github.com/repos/KingBes/php-libui/zipball/ec7751186f579903579c28023b8a0fda40221866",
+                "reference": "ec7751186f579903579c28023b8a0fda40221866",
+                "shasum": ""
             },
             "require": {
                 "ext-ffi": "*",
@@ -47,7 +41,7 @@
                     "email": "1164601554@qq.com"
                 }
             ],
-            "description": "PHP-FFI 绑定 libui，实现跨平台 GUI 编程。",
+            "description": "PHP-FFI 绑定 libui,实现跨平台 GUI 编程。",
             "keywords": [
                 "ffi",
                 "gui",
@@ -56,9 +50,9 @@
             ],
             "support": {
                 "issues": "https://github.com/KingBes/php-libui/issues",
-                "source": "https://github.com/KingBes/php-libui/tree/main"
+                "source": "https://github.com/KingBes/php-libui/tree/v0.1.10"
             },
-            "time": "2025-10-31T05:43:47+00:00"
+            "time": "2025-12-15T02:11:56+00:00"
         }
     ],
     "packages-dev": [],
@@ -72,5 +66,5 @@
         "ext-json": "*"
     },
     "platform-dev": [],
-    "plugin-api-version": "2.6.0"
+    "plugin-api-version": "2.3.0"
 }

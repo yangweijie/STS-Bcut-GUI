@@ -31,6 +31,19 @@ class BcutAPI
     
     private $taskCallback;
     
+    // 状态机相关
+    private const STATE_INIT = 0;
+    private const STATE_DATA_SET = 1;
+    private const STATE_UPLOADED = 2;
+    private const STATE_TASK_CREATED = 3;
+    private const STATE_QUERYING = 4;
+    private const STATE_COMPLETED = 5;
+    
+    private int $currentState = self::STATE_INIT;
+    private ?STSData $result = null;
+    private int $queryAttempts = 0;
+    private int $maxQueryAttempts = 60; // 最多查询60次（60秒）
+    
     public function __construct(?callable $taskCallback = null)
     {
         $this->taskCallback = $taskCallback;
@@ -41,10 +54,10 @@ class BcutAPI
         $this->taskCallback = $callback;
     }
     
-    private function updateMessage(string $message): void
+    private function updateMessage(string $message, int $stepIncrement = 1): void
     {
         if ($this->taskCallback) {
-            call_user_func($this->taskCallback, $message);
+            call_user_func($this->taskCallback, $message, $stepIncrement);
         }
     }
 
@@ -73,23 +86,96 @@ class BcutAPI
     }
 
     /**
+     * 重置状态机
+     */
+    public function reset(): void
+    {
+        $this->currentState = self::STATE_INIT;
+        $this->result = null;
+        $this->queryAttempts = 0;
+    }
+    
+    /**
+     * 检查是否完成
+     */
+    public function isCompleted(): bool
+    {
+        return $this->currentState === self::STATE_COMPLETED;
+    }
+    
+    /**
+     * 获取结果
+     */
+    public function getResult(): ?STSData
+    {
+        return $this->result;
+    }
+    
+    /**
+     * 处理下一个步骤（非阻塞）
+     * @throws Exception
+     */
+    public function processNextStep(string $filePath): bool
+    {
+        switch ($this->currentState) {
+            case self::STATE_INIT:
+                $this->setData($filePath);
+                $this->currentState = self::STATE_DATA_SET;
+                return true;
+                
+            case self::STATE_DATA_SET:
+                $this->upload();
+                $this->currentState = self::STATE_UPLOADED;
+                return true;
+                
+            case self::STATE_UPLOADED:
+                $this->createTask();
+                $this->currentState = self::STATE_TASK_CREATED;
+                return true;
+                
+            case self::STATE_TASK_CREATED:
+            case self::STATE_QUERYING:
+                $this->currentState = self::STATE_QUERYING;
+                $data = $this->queryResult();
+                
+                if ($data !== null) {
+                    $this->result = $data;
+                    $this->currentState = self::STATE_COMPLETED;
+                    return true;
+                }
+                
+                $this->queryAttempts++;
+                if ($this->queryAttempts >= $this->maxQueryAttempts) {
+                    throw new Exception("查询超时，已尝试 {$this->queryAttempts} 次");
+                }
+                return true;
+                
+            case self::STATE_COMPLETED:
+                return false; // 已完成，无需继续
+                
+            default:
+                throw new Exception("未知状态: " . $this->currentState);
+        }
+    }
+    
+    /**
+     * 同步运行（兼容旧接口）
      * @throws Exception
      */
     public function run(string $filePath): STSData
     {
-        $this->setData($filePath);
-        $this->upload();
-        $this->createTask();
+        $this->reset();
         
-        $data = null;
-        while ($data === null) {
-            $data = $this->queryResult();
-            if ($data === null) {
-                sleep(1); // 等待1秒后重试
+        while (!$this->isCompleted()) {
+            $this->processNextStep($filePath);
+            
+            // 如果在查询状态且未完成，等待1秒
+            if ($this->currentState === self::STATE_QUERYING && !$this->isCompleted()) {
+                sleep(1);
             }
         }
         
-        return $data;
+        return $this->getResult();
     }
 
     /**
@@ -97,7 +183,7 @@ class BcutAPI
      */
     public function upload(): void
     {
-        $this->updateMessage("开始上传文件");
+        $this->updateMessage("准备上传文件", 1);
         
         // 准备上传数据
         $uploadData = [
@@ -123,8 +209,12 @@ class BcutAPI
         $this->clipsPerSize = $data['per_size'] ?? 0;
         $this->clips = count($this->uploadUrls);
         
+        $this->updateMessage("开始上传分片", 1);
+        
         // 上传分片
         $this->uploadParts();
+        
+        $this->updateMessage("分片上传完成", 1);
         
         // 提交上传
         $this->commitUpload();
@@ -152,7 +242,7 @@ class BcutAPI
                 // 注意：这里简化处理，实际应该从响应头中获取ETag
                 $etag = md5($partData); // 临时使用MD5作为ETag
                 $this->etags[] = $etag;
-                $this->updateMessage("上传分片: " . ($clip + 1) . "/" . $this->clips);
+                $this->updateMessage("上传分片: " . ($clip + 1) . "/" . $this->clips, 1);
             }
         }
     }
@@ -177,7 +267,7 @@ class BcutAPI
         }
         
         $this->downloadUrl = $response['data']['download_url'] ?? "";
-        $this->updateMessage("分片上传完成");
+        $this->updateMessage("提交上传完成", 1);
     }
 
     /**
@@ -197,7 +287,7 @@ class BcutAPI
         }
         
         $this->taskId = $response['data']['task_id'] ?? "";
-        $this->updateMessage("任务已创建");
+        $this->updateMessage("任务已创建", 1);
     }
 
     /**
@@ -221,15 +311,15 @@ class BcutAPI
         
         switch ($state) {
             case 4: // COMLETE
-                $this->updateMessage("任务已完成");
+                $this->updateMessage("任务已完成", 1);
                 return new STSData($data['result'] ?? "");
                 
             case 0: // WAITING
-                $this->updateMessage("任务等待中");
+                $this->updateMessage("任务等待中", 0);
                 break;
                 
             case 1: // RUNNING
-                $this->updateMessage("任务正在识别中");
+                $this->updateMessage("任务正在识别中", 1);
                 break;
                 
             case 3: // ERROR
